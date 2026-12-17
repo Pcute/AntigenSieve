@@ -10,7 +10,7 @@ AntigenSieve ranks proteins across a pathogen proteome for experimental evaluati
 
 [Try AntigenSieve online](https://ai4biosciences.com/AntigenSieve/) to explore residue contributions along a protein sequence and on its three-dimensional structure, or to submit multiple proteins for batch prediction.
 
-![Overview of the AntigenSieve architecture and experimental validation workflow](main_fig1_1205.jpg)
+![Overview of the AntigenSieve architecture and experimental validation workflow](main_fig1_1205.png)
 
 *AntigenSieve integrates molecular information at individual residues, assembles evidence for each protein and ranks candidates for experimental evaluation.*
 

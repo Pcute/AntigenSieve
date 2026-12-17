@@ -29,25 +29,6 @@ At each position, one pathway learns how much weight to give each representation
 Residues separated in sequence can contribute to the same antibody recognition interface. Inspired by this organization, AntigenSieve separates the selection of informative residues from the retrieval of their context.
 
 An initial multiple-instance learning (MIL) attention score ranks valid residues within each protein. The model selects the highest-ranked residues as representatives, four by default. Each representative attends to all valid residues to form a contextual summary. These summaries can overlap and draw on noncontiguous positions. The model combines them using weights derived from the representatives' initial saliency scores to predict the probability that the protein is a protective antigen.
-
-## Findings from the manuscript
-
-| Evaluation | Reported finding |
-|---|---|
-| Protective-antigen prediction | Mean PR-AUC was **0.7134** across five folds on PLGDL. PR-AUC was **0.90** on the independent iBPA benchmark. |
-| Proteome-wide ranking | All **45** challenge-validated reference antigens ranked within the top **7.9%** of their respective *Brucella*, *Plasmodium* and mpox virus proteomes. |
-| Prospective screening | Model rankings and experimental feasibility criteria narrowed **680** *Mycoplasma pneumoniae* proteins to **16** candidates. Three significantly reduced pulmonary bacterial burden in a mouse challenge model. |
-
-### What do the residue rankings capture?
-
-In **57 of 65 proteins**, replacing the highest-saliency residues with alanine in silico yielded a lower predicted protective-antigen probability than replacing an equal number of randomly selected lower-saliency residues. This comparison measures prediction sensitivity.
-
-Because the antigen benchmarks lack comprehensive epitope annotations, the study also evaluated residue rankings against known catalytic sites. A separate instance of AntigenSieve was trained using only protein-level enzyme labels. Across **913 M-CSA proteins**, experimentally annotated catalytic residues were enriched among highly ranked positions, with a median per-protein average precision of **22.50%** and a median AP enrichment of **15.8-fold**. Catalytic-site annotations were reserved for evaluation.
-
-## Input length
-
-With the default 1,024-token limit, two tokens are reserved for special symbols and at most 1,022 residues are retained. For longer proteins, residue scores cover only the retained positions.
-
 ## Repository structure
 
 ```text

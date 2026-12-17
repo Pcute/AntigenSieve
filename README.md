@@ -1,38 +1,52 @@
 # AntigenSieve
 
-**Residue-Level Evidence Mining for Proteome-Scale Protective Antigen Discovery**
+**AntigenSieve: linking protein-level labels to testable residue-level evidence for proteome-scale vaccine antigen discovery**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python](https://img.shields.io/badge/Python-3.x-blue.svg)](https://www.python.org/)
 [![Web server](https://img.shields.io/badge/Web%20server-AntigenSieve-2ea44f)](https://ai4biosciences.com/AntigenSieve)
 
-AntigenSieve is an interpretable sequence–structure learning framework for protective-antigen prediction. Unlike conventional whole-protein predictors, it mines localized evidence at residue resolution while requiring only protein-level labels for training. The model combines residue-aligned semantic and geometric representations through sparse Gate–MoE routing, then aggregates multiple localized signals with saliency-guided multi-representative attention pooling.
+AntigenSieve ranks proteins across a pathogen proteome for experimental evaluation as vaccine antigens. For each protein, it also highlights residues that contribute to the prediction. The model learns from protein-level labels alone, without residue-level epitope annotations.
 
-The framework is intended for genome-scale reverse-vaccinology workflows: it assigns each protein a protective-antigen probability and provides residue-level evidence that can support candidate ranking, epitope hypothesis generation, and downstream experimental design.
+[Try AntigenSieve online](https://ai4biosciences.com/AntigenSieve/) to explore residue contributions along a protein sequence and on its three-dimensional structure, or to submit multiple proteins for batch prediction.
 
-![Overview of the AntigenSieve architecture and experimental validation workflow](assets/main.jpg)
+![Overview of the AntigenSieve architecture and experimental validation workflow](main_fig1_1205.jpg)
 
-*Overview of the AntigenSieve architecture and the downstream experimental validation workflow.*
+*AntigenSieve integrates molecular information at individual residues, assembles evidence for each protein and ranks candidates for experimental evaluation.*
 
-## Highlights
+## How AntigenSieve works
 
-- **Residue-aligned multimodal fusion:** integrates SaProt-derived sequence–structure semantics with ESM-2-informed geometric graph features at single-residue resolution.
-- **Sparse Gate–MoE routing:** adaptively selects the most informative experts for each residue.
-- **Multi-representative MIL pooling:** preserves multiple spatially or sequentially separated predictive regions instead of compressing all evidence into one global representation.
-- **Weak supervision:** learns residue-level evidence using only protein-level protective/non-protective labels.
-- **Built-in interpretability:** exports residue contributions, representative-attention profiles, modality gates, and expert-routing statistics.
+Protein-level labels tell us which antigens have evidence of protection. They leave two questions open. Which molecular features matter at each residue? How do residues that are far apart in sequence jointly inform a protein-level prediction?
 
-In the accompanying manuscript, AntigenSieve achieved a PR-AUC of **0.7134** on the PLGDL benchmark and **0.90** on the independent iBPA benchmark. All retrospectively validated protective antigens from *Brucella*, *Plasmodium*, and mpox virus ranked within the top **7.9%** of their respective proteomes. In a prospective *Mycoplasma pneumoniae* screen, 3 of 16 tested candidates significantly reduced pulmonary bacterial burden in mice.
+### Context-adaptive residue integration
 
-## Model overview
+AntigenSieve aligns two complementary descriptions of each residue. Frozen SaProt encodes amino-acid identities together with Foldseek structural tokens. A parallel graph branch starts from frozen ESM-2 embeddings and uses two GATv2 layers to exchange information along residue contacts and backbone connections.
 
-1. Frozen ESM-2 embeddings provide residue-level sequence features for the geometric graph branch.
-2. Foldseek structural-alphabet tokens are encoded by frozen SaProt to provide structure-aware semantic features.
-3. A graph attention network propagates information through residue contacts defined from Cα coordinates.
-4. Residue-aligned Gate–MoE fusion adaptively combines semantic and geometric evidence.
-5. Saliency-guided multi-representative pooling aggregates localized residue evidence into a protein-level prediction.
+At each position, one pathway learns how much weight to give each representation. A second pathway selects a subset of experts to transform the two representations jointly. AntigenSieve adds and normalizes the two outputs so that the integration of sequence and structural information can vary from one residue to the next.
 
-Proteins longer than 1,022 residues are truncated to fit the 1,024-token limit of the pretrained encoders, including special tokens.
+### Epitope-inspired evidence assembly
+
+Residues separated in sequence can contribute to the same antibody recognition interface. Inspired by this organization, AntigenSieve separates the selection of informative residues from the retrieval of their context.
+
+An initial multiple-instance learning (MIL) attention score ranks valid residues within each protein. The model selects the highest-ranked residues as representatives, four by default. Each representative attends to all valid residues to form a contextual summary. These summaries can overlap and draw on noncontiguous positions. The model combines them using weights derived from the representatives' initial saliency scores to predict the probability that the protein is a protective antigen.
+
+## Findings from the manuscript
+
+| Evaluation | Reported finding |
+|---|---|
+| Protective-antigen prediction | Mean PR-AUC was **0.7134** across five folds on PLGDL. PR-AUC was **0.90** on the independent iBPA benchmark. |
+| Proteome-wide ranking | All **45** challenge-validated reference antigens ranked within the top **7.9%** of their respective *Brucella*, *Plasmodium* and mpox virus proteomes. |
+| Prospective screening | Model rankings and experimental feasibility criteria narrowed **680** *Mycoplasma pneumoniae* proteins to **16** candidates. Three significantly reduced pulmonary bacterial burden in a mouse challenge model. |
+
+### What do the residue rankings capture?
+
+In **57 of 65 proteins**, replacing the highest-saliency residues with alanine in silico yielded a lower predicted protective-antigen probability than replacing an equal number of randomly selected lower-saliency residues. This comparison measures prediction sensitivity.
+
+Because the antigen benchmarks lack comprehensive epitope annotations, the study also evaluated residue rankings against known catalytic sites. A separate instance of AntigenSieve was trained using only protein-level enzyme labels. Across **913 M-CSA proteins**, experimentally annotated catalytic residues were enriched among highly ranked positions, with a median per-protein average precision of **22.50%** and a median AP enrichment of **15.8-fold**. Catalytic-site annotations were reserved for evaluation.
+
+## Input length
+
+With the default 1,024-token limit, two tokens are reserved for special symbols and at most 1,022 residues are retained. For longer proteins, residue scores cover only the retained positions.
 
 ## Repository structure
 
@@ -84,7 +98,7 @@ processed_data/
 
 Each manifest entry must contain `id`, `label`, and `file`. Each `.npz` sample must contain `struc_emb`, `graph_x`, `edge_index`, `graph_coords`, and `label`.
 
-The filtering workbook supplied through `--filter_excel_path` must contain two sheets named `pos600` and `neg6000`; protein identifiers are read from the first column of each sheet.
+The filtering workbook supplied through `--filter_excel_path` must contain two sheets named `pos600` and `neg6000`. Protein identifiers are read from the first column of each sheet.
 
 ### Test data
 
@@ -117,7 +131,9 @@ python train_single.py \
   --save_dir ./checkpoints_single
 ```
 
-By default, the script performs five-fold stratified cross-validation for up to 50 epochs, uses focal loss, and applies early stopping based on validation PR-AUC. Results are written to `checkpoints_single/<RUN_TIMESTAMP>/`; the best fold is also copied to `best_model.pth` in that run directory.
+By default, `train_single.py` uses five folds, focal loss and a maximum of 50 epochs. Training stops after 10 consecutive epochs without an improvement in validation PR-AUC. Each fold retains its best checkpoint. The script copies the checkpoint with the highest validation PR-AUC across folds to `checkpoints_single/<RUN_TIMESTAMP>/best_model.pth`.
+
+**Cross-validation splits.** The manuscript describes folds constructed using sequence clustering to limit homology overlap. The default command above uses `StratifiedKFold` with class labels alone. It does not enforce separation of sequence clusters across folds.
 
 ### Test and export residue-level interpretations
 
@@ -132,38 +148,55 @@ python test.py \
   --save_dir ./test_results
 ```
 
-The architecture arguments used for testing—including `--input_size`, `--hidden_size`, `--num_heads`, `--num_experts`, `--top_k`, and `--num_clusters`—must match the values used to train the checkpoint.
+The architecture arguments used for testing must match the checkpoint. These include `--input_size`, `--hidden_size`, `--num_heads`, `--num_experts`, `--top_k` and `--num_clusters`. In this implementation, `--top_k` controls the number of experts selected per residue and `--num_clusters` controls the number of residue representatives selected per protein.
 
 ## Outputs
 
-Training creates timestamped logs, per-fold checkpoints, metric summaries, and learning curves. Testing writes the following principal artifacts to `--save_dir`:
+Training creates timestamped logs, per-fold checkpoints, metric summaries and learning curves. Testing writes the following files to `--save_dir`.
 
-- `predictions.csv`: protein-level probabilities and predictions.
-- `interpretability_summary.json`: residue-level scores, representative regions, gate values, and expert usage.
-- `residue_contributions.npy`: per-residue positive-class logit contributions.
-- `val_ids.npy`: protein identifiers aligned with the exported arrays.
-- ROC, precision–recall, confusion-matrix, gate-distribution, expert-usage, UMAP, and t-SNE plots.
+| File | Contents |
+|---|---|
+| `predictions.csv` | Protein identifiers, labels, predicted probabilities, classifications and summary statistics. |
+| `interpretability_summary.json` | Top positive residue contributions, representative positions, attention peaks, interpolation weights and expert usage. |
+| `residue_contributions.npy` | Signed contributions of individual residues to the positive-class logit. |
+| `val_ids.npy` | Protein identifiers in the same order as the contribution arrays. |
 
-Residue contributions identify model-relevant positions; they should be treated as experimentally testable hypotheses rather than validated B-cell or T-cell epitopes.
+The evaluation script also generates performance plots, interpolation and routing diagnostics, and UMAP and t-SNE projections when available.
+
+**Interpreting the scores.** Initial MIL saliency determines which residues become representatives. The signed contributions in `residue_contributions.npy` describe how each residue affects the final positive-class logit. Positive values support the protective-antigen prediction and negative values oppose it. The scores suggest hypotheses for experimental testing. They do not establish epitope identity or protective efficacy.
+
+**Choosing a threshold.** `Prediction_fixed` uses the specified threshold (default 0.5). `Prediction_optimal` uses a threshold chosen from the evaluation labels to maximize F1 and is intended for exploratory analysis.
 
 ## Citation
 
 If AntigenSieve is useful in your research, please cite the accompanying manuscript:
 
 ```bibtex
-@article{zhao2026antigensieve,
-  title   = {AntigenSieve: Residue-Level Evidence Mining for Prospective In Vivo Discovery of Protective Antigens},
-  author  = {Zhao, Yunxiang and Pan, Yunhui and Jiang, Shuyang and others},
-  year    = {2026},
-  note    = {Manuscript}
+@unpublished{zhao2026antigensieve,
+  title  = {{AntigenSieve}: linking protein-level labels to testable residue-level evidence for proteome-scale vaccine antigen discovery},
+  author = {Zhao, Yunxiang and
+            Pan, Yunhui and
+            Jiang, Shuyang and
+            Liu, Ruyue and
+            Lv, Peng and
+            Kong, Decong and
+            Shu, Linfeng and
+            Huang, Minjie and
+            Su, Yixin and
+            Zhang, Guanying and
+            Dong, Yunzhu and
+            Chi, Xiangyang and
+            Wei, Congwen and
+            Li, Ruixuan and
+            Zhang, Rui and
+            Huang, Wenhua and
+            Ren, Hongguang and
+            Zai, Xiaodong and
+            Chen, Wei},
+  year   = {2026},
+  note   = {Manuscript}
 }
 ```
-
-The citation will be updated when the final publication information becomes available.
-
-## Web server
-
-An interactive AntigenSieve web server is available at [https://ai4biosciences.com/AntigenSieve](https://ai4biosciences.com/AntigenSieve).
 
 ## License
 
